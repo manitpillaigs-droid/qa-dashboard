@@ -1,0 +1,2651 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>QA Stakeholder Dashboard</title>
+
+  <!-- ── External Libraries ───────────────────────────────────────────── -->
+  <!-- Chart.js for all visualizations -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <!-- Chart.js Date Adapter -->
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+  <!-- MSAL.js for Microsoft Authentication (OneDrive/SharePoint) -->
+  <script src="https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js"></script>
+  <!-- SheetJS for Excel parsing -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"/>
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
+
+  <style>
+    /* ================================================================
+       CSS VARIABLES & RESET
+       ================================================================ */
+    :root {
+      --primary:       #4f46e5;
+      --primary-light: #eef2ff;
+      --secondary:     #0ea5e9;
+      --success:       #10b981;
+      --warning:       #f59e0b;
+      --danger:        #ef4444;
+      --critical:      #f97316;
+      --minor:         #84cc16;
+      --bg:            #f8fafc;
+      --card:          #ffffff;
+      --border:        #e2e8f0;
+      --text-primary:  #1e293b;
+      --text-secondary:#64748b;
+      --text-muted:    #94a3b8;
+      --shadow-sm:     0 1px 3px rgba(0,0,0,.06), 0 1px 2px rgba(0,0,0,.04);
+      --shadow-md:     0 4px 16px rgba(0,0,0,.08);
+      --shadow-lg:     0 10px 40px rgba(0,0,0,.10);
+      --radius:        12px;
+      --radius-sm:     8px;
+      --transition:    .2s ease;
+      --sidebar-w:     240px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text-primary);
+      min-height: 100vh;
+      display: flex;
+    }
+
+    /* ================================================================
+       SIDEBAR
+       ================================================================ */
+    .sidebar {
+      width: var(--sidebar-w);
+      background: var(--card);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      position: fixed;
+      top: 0; left: 0; bottom: 0;
+      z-index: 100;
+      transition: transform var(--transition);
+    }
+
+    .sidebar-logo {
+      padding: 24px 20px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .sidebar-logo .logo-icon {
+      width: 36px; height: 36px;
+      background: var(--primary);
+      border-radius: var(--radius-sm);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: white;
+      font-size: 16px;
+    }
+
+    .sidebar-logo span {
+      font-weight: 700;
+      font-size: 15px;
+      color: var(--text-primary);
+      line-height: 1.2;
+    }
+
+    .sidebar-logo small {
+      display: block;
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 400;
+    }
+
+    .sidebar-nav {
+      flex: 1;
+      padding: 16px 12px;
+      overflow-y: auto;
+    }
+
+    .nav-section-label {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: .8px;
+      padding: 8px 8px 6px;
+    }
+
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 12px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      transition: background var(--transition), color var(--transition);
+      margin-bottom: 2px;
+      border: none;
+      background: none;
+      width: 100%;
+      text-align: left;
+    }
+
+    .nav-item:hover { background: var(--bg); color: var(--text-primary); }
+
+    .nav-item.active {
+      background: var(--primary-light);
+      color: var(--primary);
+    }
+
+    .nav-item i { width: 16px; font-size: 14px; }
+
+    .sidebar-footer {
+      padding: 16px 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    .sync-status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--bg);
+      font-size: 12px;
+    }
+
+    .sync-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .sync-dot.connected { background: var(--success); animation: pulse 2s infinite; }
+    .sync-dot.syncing   { background: var(--warning); animation: spin-slow 1s linear infinite; }
+    .sync-dot.error     { background: var(--danger); }
+
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+    @keyframes spin-slow { to { transform: rotate(360deg); } }
+    @keyframes fadeIn { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
+    @keyframes shimmer {
+      0%   { background-position: -200px 0; }
+      100% { background-position:  200px 0; }
+    }
+
+    /* ================================================================
+       MAIN CONTENT
+       ================================================================ */
+    .main {
+      margin-left: var(--sidebar-w);
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+
+    /* ── Top Bar ─────────────────────────────────────────────────────── */
+    .topbar {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 0 28px;
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .topbar-title {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .topbar-subtitle {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 1px;
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 16px;
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: all var(--transition);
+      font-family: inherit;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: white;
+      box-shadow: 0 2px 8px rgba(79,70,229,.3);
+    }
+
+    .btn-primary:hover {
+      background: #4338ca;
+      box-shadow: 0 4px 12px rgba(79,70,229,.4);
+      transform: translateY(-1px);
+    }
+
+    .btn-outline {
+      background: var(--card);
+      color: var(--text-secondary);
+      border-color: var(--border);
+    }
+
+    .btn-outline:hover {
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+
+    .btn:disabled {
+      opacity: .55;
+      cursor: not-allowed;
+      transform: none !important;
+    }
+
+    /* ── Filters Bar ─────────────────────────────────────────────────── */
+    .filters-bar {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 28px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .filter-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .filter-label {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .filter-select, .filter-input {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 6px 10px;
+      font-size: 13px;
+      color: var(--text-primary);
+      background: var(--bg);
+      font-family: inherit;
+      outline: none;
+      transition: border-color var(--transition);
+      cursor: pointer;
+    }
+
+    .filter-select:focus, .filter-input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(79,70,229,.1);
+    }
+
+    .filter-input[type="date"] { cursor: text; }
+
+    .filter-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text-secondary);
+      transition: all var(--transition);
+    }
+
+    .filter-chip.active {
+      background: var(--primary-light);
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+
+    .filters-divider {
+      width: 1px;
+      height: 28px;
+      background: var(--border);
+    }
+
+    /* ── Content Area ────────────────────────────────────────────────── */
+    .content {
+      padding: 24px 28px;
+      flex: 1;
+      animation: fadeIn .4s ease;
+    }
+
+    /* ── Section Title ───────────────────────────────────────────────── */
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+
+    .section-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .section-title i {
+      color: var(--primary);
+      font-size: 14px;
+    }
+
+    /* ================================================================
+       KPI CARDS
+       ================================================================ */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .kpi-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      box-shadow: var(--shadow-sm);
+      transition: transform var(--transition), box-shadow var(--transition);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .kpi-card:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-md);
+    }
+
+    .kpi-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 3px;
+      border-radius: var(--radius) var(--radius) 0 0;
+    }
+
+    .kpi-card.blue::before   { background: var(--secondary); }
+    .kpi-card.green::before  { background: var(--success); }
+    .kpi-card.red::before    { background: var(--danger); }
+    .kpi-card.orange::before { background: var(--critical); }
+    .kpi-card.yellow::before { background: var(--warning); }
+    .kpi-card.purple::before { background: var(--primary); }
+    .kpi-card.lime::before   { background: var(--minor); }
+    .kpi-card.indigo::before { background: #6366f1; }
+
+    .kpi-icon {
+      width: 40px; height: 40px;
+      border-radius: var(--radius-sm);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 17px;
+      flex-shrink: 0;
+    }
+
+    .kpi-card.blue   .kpi-icon { background: #e0f2fe; color: var(--secondary); }
+    .kpi-card.green  .kpi-icon { background: #d1fae5; color: var(--success); }
+    .kpi-card.red    .kpi-icon { background: #fee2e2; color: var(--danger); }
+    .kpi-card.orange .kpi-icon { background: #ffedd5; color: var(--critical); }
+    .kpi-card.yellow .kpi-icon { background: #fef3c7; color: var(--warning); }
+    .kpi-card.purple .kpi-icon { background: var(--primary-light); color: var(--primary); }
+    .kpi-card.lime   .kpi-icon { background: #f7fee7; color: var(--minor); }
+    .kpi-card.indigo .kpi-icon { background: #eef2ff; color: #6366f1; }
+
+    .kpi-label {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: .5px;
+    }
+
+    .kpi-value {
+      font-size: 28px;
+      font-weight: 800;
+      color: var(--text-primary);
+      line-height: 1;
+    }
+
+    .kpi-trend {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11.5px;
+      font-weight: 500;
+    }
+
+    .kpi-trend.up   { color: var(--success); }
+    .kpi-trend.down { color: var(--danger); }
+    .kpi-trend.flat { color: var(--text-muted); }
+
+    /* ================================================================
+       CHART CARDS
+       ================================================================ */
+    .charts-row {
+      display: grid;
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .charts-row.cols-2 { grid-template-columns: 1fr 1fr; }
+    .charts-row.cols-3 { grid-template-columns: 1fr 1fr 1fr; }
+    .charts-row.cols-1-2 { grid-template-columns: 1fr 2fr; }
+    .charts-row.cols-2-1 { grid-template-columns: 2fr 1fr; }
+
+    .chart-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 22px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      transition: box-shadow var(--transition);
+    }
+
+    .chart-card:hover { box-shadow: var(--shadow-md); }
+
+    .chart-card-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      margin-bottom: 18px;
+    }
+
+    .chart-card-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .chart-card-subtitle {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+
+    .chart-actions {
+      display: flex;
+      gap: 6px;
+    }
+
+    .chart-action-btn {
+      width: 28px; height: 28px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text-muted);
+      font-size: 12px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all var(--transition);
+    }
+
+    .chart-action-btn:hover {
+      border-color: var(--primary);
+      color: var(--primary);
+      background: var(--primary-light);
+    }
+
+    .chart-canvas-wrap {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .chart-canvas-wrap canvas {
+      max-height: 280px;
+    }
+
+    /* ================================================================
+       DATA TABLE
+       ================================================================ */
+    .table-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+      margin-bottom: 24px;
+    }
+
+    .table-card-header {
+      padding: 16px 22px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .table-search {
+      position: relative;
+    }
+
+    .table-search input {
+      padding: 7px 12px 7px 32px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      background: var(--bg);
+      font-family: inherit;
+      outline: none;
+      transition: border-color var(--transition);
+      width: 220px;
+    }
+
+    .table-search input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(79,70,229,.1);
+    }
+
+    .table-search i {
+      position: absolute;
+      left: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--text-muted);
+      font-size: 12px;
+    }
+
+    .data-table { width: 100%; border-collapse: collapse; }
+
+    .data-table th {
+      background: var(--bg);
+      padding: 10px 14px;
+      text-align: left;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: .5px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+      cursor: pointer;
+      user-select: none;
+      transition: background var(--transition);
+    }
+
+    .data-table th:hover { background: #f1f5f9; }
+
+    .data-table th .sort-icon { margin-left: 4px; opacity: .4; font-size: 10px; }
+    .data-table th.sorted    .sort-icon { opacity: 1; color: var(--primary); }
+
+    .data-table td {
+      padding: 11px 14px;
+      font-size: 13px;
+      border-bottom: 1px solid var(--border);
+      color: var(--text-primary);
+    }
+
+    .data-table tr:last-child td { border-bottom: none; }
+
+    .data-table tr:hover td { background: #fafbfc; }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 9px;
+      border-radius: 20px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .badge-red    { background: #fee2e2; color: #dc2626; }
+    .badge-orange { background: #ffedd5; color: #ea580c; }
+    .badge-yellow { background: #fef3c7; color: #d97706; }
+    .badge-green  { background: #d1fae5; color: #059669; }
+    .badge-blue   { background: #e0f2fe; color: #0284c7; }
+    .badge-purple { background: var(--primary-light); color: var(--primary); }
+
+    .table-footer {
+      padding: 12px 22px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    .pagination {
+      display: flex;
+      gap: 4px;
+    }
+
+    .page-btn {
+      width: 32px; height: 32px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      font-size: 13px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all var(--transition);
+      font-family: inherit;
+      color: var(--text-secondary);
+    }
+
+    .page-btn.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: white;
+      font-weight: 600;
+    }
+
+    .page-btn:hover:not(.active) {
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+
+    .page-btn:disabled { opacity: .4; cursor: not-allowed; }
+
+    /* ================================================================
+       ONEDRIVE SETUP MODAL
+       ================================================================ */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(15,23,42,.55);
+      backdrop-filter: blur(4px);
+      z-index: 999;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      animation: fadeIn .25s ease;
+    }
+
+    .modal-overlay.hidden { display: none; }
+
+    .modal {
+      background: var(--card);
+      border-radius: 16px;
+      box-shadow: var(--shadow-lg);
+      width: 540px;
+      max-width: 95vw;
+      overflow: hidden;
+      animation: fadeIn .3s ease;
+    }
+
+    .modal-header {
+      padding: 24px 28px 0;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .modal-icon {
+      width: 48px; height: 48px;
+      background: linear-gradient(135deg, #0078d4, #00b4f1);
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: white;
+      font-size: 22px;
+      flex-shrink: 0;
+    }
+
+    .modal-title { font-size: 18px; font-weight: 700; }
+    .modal-subtitle { font-size: 13px; color: var(--text-muted); margin-top: 3px; }
+
+    .modal-body {
+      padding: 24px 28px;
+    }
+
+    .form-group {
+      margin-bottom: 18px;
+    }
+
+    .form-label {
+      display: block;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      margin-bottom: 6px;
+    }
+
+    .form-label span.req { color: var(--danger); margin-left: 2px; }
+
+    .form-input {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      font-family: inherit;
+      color: var(--text-primary);
+      background: var(--bg);
+      outline: none;
+      transition: border-color var(--transition);
+    }
+
+    .form-input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(79,70,229,.1);
+    }
+
+    .form-hint {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      margin-top: 5px;
+      line-height: 1.5;
+    }
+
+    .info-box {
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-radius: var(--radius-sm);
+      padding: 12px 14px;
+      font-size: 12.5px;
+      color: #1d4ed8;
+      line-height: 1.6;
+      margin-bottom: 18px;
+    }
+
+    .info-box i { margin-right: 6px; }
+
+    .modal-footer {
+      padding: 0 28px 24px;
+      display: flex;
+      gap: 10px;
+      justify-content: flex-end;
+    }
+
+    /* ================================================================
+       LOADING / SKELETON
+       ================================================================ */
+    .skeleton {
+      background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+      background-size: 400px 100%;
+      animation: shimmer 1.4s infinite;
+      border-radius: 6px;
+    }
+
+    .skeleton-kpi  { height: 110px; }
+    .skeleton-chart { height: 320px; }
+
+    .loading-spinner {
+      display: inline-block;
+      width: 18px; height: 18px;
+      border: 2px solid rgba(255,255,255,.3);
+      border-top-color: white;
+      border-radius: 50%;
+      animation: spin-slow .7s linear infinite;
+    }
+
+    /* ================================================================
+       EMPTY / ERROR STATES
+       ================================================================ */
+    .empty-state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 60px 24px;
+      text-align: center;
+    }
+
+    .empty-state i {
+      font-size: 48px;
+      color: var(--text-muted);
+      margin-bottom: 16px;
+    }
+
+    .empty-state h3 {
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin-bottom: 8px;
+    }
+
+    .empty-state p {
+      font-size: 13.5px;
+      color: var(--text-muted);
+      max-width: 340px;
+      line-height: 1.6;
+    }
+
+    /* ================================================================
+       TOAST NOTIFICATIONS
+       ================================================================ */
+    #toast-container {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .toast {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 13px 18px;
+      box-shadow: var(--shadow-lg);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13.5px;
+      min-width: 280px;
+      max-width: 380px;
+      animation: fadeIn .3s ease;
+    }
+
+    .toast.success { border-left: 4px solid var(--success); }
+    .toast.error   { border-left: 4px solid var(--danger); }
+    .toast.info    { border-left: 4px solid var(--primary); }
+    .toast.warning { border-left: 4px solid var(--warning); }
+
+    .toast i.toast-icon { font-size: 16px; flex-shrink: 0; }
+    .toast.success i.toast-icon { color: var(--success); }
+    .toast.error   i.toast-icon { color: var(--danger); }
+    .toast.info    i.toast-icon { color: var(--primary); }
+    .toast.warning i.toast-icon { color: var(--warning); }
+
+    /* ================================================================
+       DRILL-DOWN PANEL
+       ================================================================ */
+    .drilldown-panel {
+      position: fixed;
+      top: 0; right: 0; bottom: 0;
+      width: 420px;
+      background: var(--card);
+      border-left: 1px solid var(--border);
+      z-index: 200;
+      display: flex;
+      flex-direction: column;
+      box-shadow: -8px 0 40px rgba(0,0,0,.1);
+      transform: translateX(100%);
+      transition: transform .3s ease;
+    }
+
+    .drilldown-panel.open { transform: translateX(0); }
+
+    .drilldown-header {
+      padding: 20px 22px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .drilldown-body { flex: 1; overflow-y: auto; padding: 20px 22px; }
+
+    .close-btn {
+      width: 30px; height: 30px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--bg);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-secondary);
+      font-size: 13px;
+      transition: all var(--transition);
+    }
+
+    .close-btn:hover {
+      background: #fee2e2;
+      border-color: var(--danger);
+      color: var(--danger);
+    }
+
+    /* ================================================================
+       RESPONSIVE
+       ================================================================ */
+    @media (max-width: 1100px) {
+      .charts-row.cols-3   { grid-template-columns: 1fr 1fr; }
+      .charts-row.cols-1-2 { grid-template-columns: 1fr; }
+      .charts-row.cols-2-1 { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 768px) {
+      .sidebar { transform: translateX(-100%); }
+      .sidebar.open { transform: translateX(0); }
+      .main { margin-left: 0; }
+      .charts-row.cols-2 { grid-template-columns: 1fr; }
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+      .content  { padding: 16px; }
+      .topbar   { padding: 0 16px; }
+      .filters-bar { padding: 10px 16px; }
+    }
+
+    @media (max-width: 480px) {
+      .kpi-grid { grid-template-columns: 1fr; }
+    }
+
+    /* ── Table Scroll on small screens ──────────────────────────────── */
+    .table-scroll { overflow-x: auto; }
+
+    /* ── Hidden Utility ──────────────────────────────────────────────── */
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+
+<!-- ══════════════════════════════════════════════════════════════════════
+     SIDEBAR
+══════════════════════════════════════════════════════════════════════ -->
+<nav class="sidebar" id="sidebar">
+  <div class="sidebar-logo">
+    <div class="logo-icon"><i class="fas fa-shield-halved"></i></div>
+    <div>
+      <span>QA Dashboard</span>
+      <small>Stakeholder View</small>
+    </div>
+  </div>
+
+  <div class="sidebar-nav">
+    <div class="nav-section-label">Navigation</div>
+    <button class="nav-item active" onclick="showSection('overview')" id="nav-overview">
+      <i class="fas fa-chart-line"></i> Overview
+    </button>
+    <button class="nav-item" onclick="showSection('bugs')" id="nav-bugs">
+      <i class="fas fa-bug"></i> Bug Analysis
+    </button>
+    <button class="nav-item" onclick="showSection('tc')" id="nav-tc">
+      <i class="fas fa-vials"></i> Test Cases
+    </button>
+    <button class="nav-item" onclick="showSection('levels')" id="nav-levels">
+      <i class="fas fa-layer-group"></i> Levels
+    </button>
+    <button class="nav-item" onclick="showSection('table')" id="nav-table">
+      <i class="fas fa-table"></i> Raw Data
+    </button>
+
+    <div class="nav-section-label" style="margin-top:12px">Configuration</div>
+    <button class="nav-item" onclick="openConnectModal()">
+      <i class="fab fa-microsoft"></i> OneDrive Connect
+    </button>
+    <button class="nav-item" onclick="manualRefresh()">
+      <i class="fas fa-rotate-right"></i> Refresh Data
+    </button>
+  </div>
+
+  <div class="sidebar-footer">
+    <div class="sync-status">
+      <div class="sync-dot" id="sync-dot"></div>
+      <div>
+        <div style="font-weight:600;font-size:12px" id="sync-label">Not Connected</div>
+        <div style="font-size:11px;color:var(--text-muted)" id="sync-time">–</div>
+      </div>
+    </div>
+  </div>
+</nav>
+
+<!-- ══════════════════════════════════════════════════════════════════════
+     MAIN CONTENT
+══════════════════════════════════════════════════════════════════════ -->
+<div class="main">
+
+  <!-- ── Top Bar ──────────────────────────────────────────────────────── -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <!-- Mobile hamburger -->
+      <button class="btn btn-outline" id="menu-toggle"
+              onclick="document.getElementById('sidebar').classList.toggle('open')"
+              style="display:none;padding:6px 10px">
+        <i class="fas fa-bars"></i>
+      </button>
+      <div>
+        <div class="topbar-title" id="section-title">Overview</div>
+        <div class="topbar-subtitle" id="section-subtitle">All metrics at a glance</div>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <button class="btn btn-outline" onclick="exportData()" title="Export CSV">
+        <i class="fas fa-download"></i> Export
+      </button>
+      <button class="btn btn-outline" onclick="manualRefresh()" id="refresh-btn" title="Refresh">
+        <i class="fas fa-rotate-right"></i> Refresh
+      </button>
+      <button class="btn btn-primary" onclick="openConnectModal()">
+        <i class="fab fa-microsoft"></i> Connect OneDrive
+      </button>
+    </div>
+  </header>
+
+  <!-- ── Filters Bar ──────────────────────────────────────────────────── -->
+  <div class="filters-bar">
+    <div class="filter-group">
+      <span class="filter-label"><i class="fas fa-calendar-alt" style="margin-right:4px"></i>From</span>
+      <input type="date" class="filter-input" id="filter-date-from" onchange="applyFilters()">
+    </div>
+    <div class="filter-group">
+      <span class="filter-label">To</span>
+      <input type="date" class="filter-input" id="filter-date-to" onchange="applyFilters()">
+    </div>
+    <div class="filters-divider"></div>
+    <div class="filter-group">
+      <span class="filter-label"><i class="fas fa-tag" style="margin-right:4px"></i>Task Type</span>
+      <select class="filter-select" id="filter-task-type" onchange="applyFilters()">
+        <option value="">All Types</option>
+      </select>
+    </div>
+    <div class="filter-group">
+      <span class="filter-label"><i class="fas fa-building" style="margin-right:4px"></i>Studio</span>
+      <select class="filter-select" id="filter-studio" onchange="applyFilters()">
+        <option value="">All Studios</option>
+      </select>
+    </div>
+    <div class="filters-divider"></div>
+    <!-- Quick date chips -->
+    <span class="filter-chip" onclick="setQuickDate(7)">7D</span>
+    <span class="filter-chip" onclick="setQuickDate(30)">30D</span>
+    <span class="filter-chip" onclick="setQuickDate(90)">90D</span>
+    <span class="filter-chip active" id="chip-all" onclick="clearDateFilter()">All</span>
+    <div style="margin-left:auto">
+      <button class="btn btn-outline" onclick="clearAllFilters()" style="font-size:12px;padding:6px 12px">
+        <i class="fas fa-filter-circle-xmark"></i> Clear
+      </button>
+    </div>
+  </div>
+
+  <!-- ── Content Sections ─────────────────────────────────────────────── -->
+  <div class="content">
+
+    <!-- ══════════ SECTION: OVERVIEW ══════════ -->
+    <div id="section-overview">
+      <!-- KPI Cards -->
+      <div class="section-header">
+        <div class="section-title"><i class="fas fa-gauge-high"></i> Key Performance Indicators</div>
+        <div id="data-range-label" style="font-size:12px;color:var(--text-muted)"></div>
+      </div>
+      <div class="kpi-grid" id="kpi-grid">
+        <!-- Populated by JS -->
+        <div class="kpi-card skeleton skeleton-kpi"></div>
+        <div class="kpi-card skeleton skeleton-kpi"></div>
+        <div class="kpi-card skeleton skeleton-kpi"></div>
+        <div class="kpi-card skeleton skeleton-kpi"></div>
+        <div class="kpi-card skeleton skeleton-kpi"></div>
+        <div class="kpi-card skeleton skeleton-kpi"></div>
+        <div class="kpi-card skeleton skeleton-kpi"></div>
+        <div class="kpi-card skeleton skeleton-kpi"></div>
+      </div>
+
+      <!-- Charts Row 1: Trend + Bug Pie -->
+      <div class="charts-row cols-2-1">
+        <div class="chart-card">
+          <div class="chart-card-header">
+            <div>
+              <div class="chart-card-title">Bug Trend Over Time</div>
+              <div class="chart-card-subtitle">Total & severity breakdown by date</div>
+            </div>
+            <div class="chart-actions">
+              <button class="chart-action-btn" title="Toggle view" onclick="toggleBugTrendType()">
+                <i class="fas fa-chart-bar" id="trend-toggle-icon"></i>
+              </button>
+              <button class="chart-action-btn" title="Drill down" onclick="openDrilldown('bugTrend')">
+                <i class="fas fa-up-right-and-down-left-from-center"></i>
+              </button>
+            </div>
+          </div>
+          <div class="chart-canvas-wrap">
+            <canvas id="chart-bug-trend"></canvas>
+          </div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-card-header">
+            <div>
+              <div class="chart-card-title">Bug Severity Distribution</div>
+              <div class="chart-card-subtitle">Blocker / Critical / Major / Minor</div>
+            </div>
+            <div class="chart-actions">
+              <button class="chart-action-btn" title="Drill down" onclick="openDrilldown('bugPie')">
+                <i class="fas fa-up-right-and-down-left-from-center"></i>
+              </button>
+            </div>
+          </div>
+          <div class="chart-canvas-wrap">
+            <canvas id="chart-bug-pie"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Charts Row 2: TC Execution + Task Type Pie -->
+      <div class="charts-row cols-2">
+        <div class="chart-card">
+          <div class="chart-card-header">
+            <div>
+              <div class="chart-card-title">TC Created vs Executed Trend</div>
+              <div class="chart-card-subtitle">Test case activity over time</div>
+            </div>
+            <div class="chart-actions">
+              <button class="chart-action-btn" title="Drill down" onclick="openDrilldown('tcTrend')">
+                <i class="fas fa-up-right-and-down-left-from-center"></i>
+              </button>
+            </div>
+          </div>
+          <div class="chart-canvas-wrap">
+            <canvas id="chart-tc-trend"></canvas>
+          </div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-card-header">
+            <div>
+              <div class="chart-card-title">Task Type Breakdown</div>
+              <div class="chart-card-subtitle">Distribution across task categories</div>
+            </div>
+            <div class="chart-actions">
+              <button class="chart-action-btn" title="Drill down" onclick="openDrilldown('taskPie')">
+                <i class="fas fa-up-right-and-down-left-from-center"></i>
+              </button>
+            </div>
+          </div>
+          <div class="chart-canvas-wrap">
+            <canvas id="chart-task-pie"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Charts Row 3: Levels Bar + Studio Bar -->
+      <div class="charts-row cols-2">
+        <div class="chart-card">
+          <div class="chart-card-header">
+            <div>
+              <div class="chart-card-title">Levels Assigned vs Completed</div>
+              <div class="chart-card-subtitle">Progress by date</div>
+            </div>
+          </div>
+          <div class="chart-canvas-wrap">
+            <canvas id="chart-levels"></canvas>
+          </div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-card-header">
+            <div>
+              <div class="chart-card-title">Bugs by Studio</div>
+              <div class="chart-card-subtitle">Total bug count per studio</div>
+            </div>
+          </div>
+          <div class="chart-canvas-wrap">
+            <canvas id="chart-studio-bugs"></canvas>
+          </div>
+        </div>
+      </div>
+    </div><!-- /overview -->
+
+    <!-- ══════════ SECTION: BUG ANALYSIS ══════════ -->
+    <div id="section-bugs" class="hidden">
+      <div class="section-header">
+        <div class="section-title"><i class="fas fa-bug"></i> Bug Analysis</div>
+      </div>
+      <div class="charts-row cols-3">
+        <div class="chart-card">
+          <div class="chart-card-header">
+            <div>
+              <div class="chart-card-title">Blocker Bugs</div>
+              <div class="chart-card-subtitle">Over time</div>
+            </div>
+          </div>
+          <div class="chart-canvas-wrap">
+            <canvas id="chart-blocker"></canvas>
+          </div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-card-header">
+            <div>
+              <div class="chart-card-title">Critical Bugs</div>
+              <div class="chart-card-subtitle">Over time</div>
+            </div>
+          </div>
+          <div class="chart-canvas-wrap">
+            <canvas id="chart-critical"></canvas>
+          </div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-card-header">
+            <div>
+              <div class="chart-card-title">Major & Minor Bugs</div>
+              <div class="chart-card-subtitle">Stacked comparison</div>
+            </div>
+          </div>
+          <div class="chart-canvas-wrap">
+            <canvas id="chart-major-minor"></canvas>
+          </div>
+        </div>
+      </div>
+      <div class="charts-row cols-2">
+        <div class="chart-card">
+          <div class="chart-card-header">
+            <div>
+              <div class="chart-card-title">Hot Fix Bugs Trend</div>
+              <div class="chart-card-subtitle">Hot-fix bugs logged over time</div>
+            </div>
+          </div>
+          <div class="chart-canvas-wrap">
+            <canvas id="chart-hotfix"></canvas>
+          </div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-card-header">
+            <div>
+              <div class="chart-card-title">Retest / Regression</div>
+              <div class="chart-card-subtitle">Activity over time</div>
+            </div>
+          </div>
+          <div class="chart-canvas-wrap">
+            <canvas id="chart-retest"></canvas>
+          </div>
+        </div>
+      </div>
+    </div><!-- /bugs -->
+
+    <!-- ══════════ SECTION: TEST CASES ══════════ -->
+    <div id="section-tc" class="hidden">
+      <div class="section-header">
+        <div class="section-title"><i class="fas fa-vials"></i> Test Case Analysis</div>
+      </div>
+      <div class="charts-row cols-2">
+        <div class="chart-card">
+          <div class="chart-card-header">
+            <div>
+              <div class="chart-card-title">TC Created Over Time</div>
+              <div class="chart-card-subtitle">Cumulative & daily</div>
+            </div>
+          </div>
+          <div class="chart-canvas-wrap">
+            <canvas id="chart-tc-created"></canvas>
+          </div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-card-header">
+            <div>
+              <div class="chart-card-title">TC Executed Over Time</div>
+              <div class="chart-card-subtitle">Execution progress</div>
+            </div>
+          </div>
+          <div class="chart-canvas-wrap">
+            <canvas id="chart-tc-executed"></canvas>
+          </div>
+        </div>
+      </div>
+      <div class="charts-row cols-1-2">
+        <div class="chart-card">
+          <div class="chart-card-header">
+            <div>
+              <div class="chart-card-title">Execution Rate</div>
+              <div class="chart-card-subtitle">Executed / Created %</div>
+            </div>
+          </div>
+          <div class="chart-canvas-wrap">
+            <canvas id="chart-tc-rate-donut"></canvas>
+          </div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-card-header">
+            <div>
+              <div class="chart-card-title">TC Per Studio</div>
+              <div class="chart-card-subtitle">Created vs Executed by studio</div>
+            </div>
+          </div>
+          <div class="chart-canvas-wrap">
+            <canvas id="chart-tc-studio"></canvas>
+          </div>
+        </div>
+      </div>
+    </div><!-- /tc -->
+
+    <!-- ══════════ SECTION: LEVELS ══════════ -->
+    <div id="section-levels" class="hidden">
+      <div class="section-header">
+        <div class="section-title"><i class="fas fa-layer-group"></i> Levels Progress</div>
+      </div>
+      <div class="charts-row cols-2">
+        <div class="chart-card">
+          <div class="chart-card-header">
+            <div>
+              <div class="chart-card-title">Levels Assigned vs Completed</div>
+              <div class="chart-card-subtitle">Daily comparison</div>
+            </div>
+          </div>
+          <div class="chart-canvas-wrap">
+            <canvas id="chart-levels-detail"></canvas>
+          </div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-card-header">
+            <div>
+              <div class="chart-card-title">Completion Rate by Studio</div>
+              <div class="chart-card-subtitle">% levels completed</div>
+            </div>
+          </div>
+          <div class="chart-canvas-wrap">
+            <canvas id="chart-levels-studio"></canvas>
+          </div>
+        </div>
+      </div>
+    </div><!-- /levels -->
+
+    <!-- ══════════ SECTION: RAW DATA TABLE ══════════ -->
+    <div id="section-table" class="hidden">
+      <div class="section-header">
+        <div class="section-title"><i class="fas fa-table"></i> Raw Data</div>
+      </div>
+      <div class="table-card">
+        <div class="table-card-header">
+          <div style="font-size:14px;font-weight:700">Activity Log</div>
+          <div class="table-search">
+            <i class="fas fa-search"></i>
+            <input type="text" placeholder="Search all columns…"
+                   id="table-search-input" oninput="renderTable()">
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table class="data-table" id="data-table">
+            <thead id="table-head"></thead>
+            <tbody id="table-body"></tbody>
+          </table>
+        </div>
+        <div class="table-footer">
+          <span id="table-info">0 records</span>
+          <div class="pagination" id="pagination"></div>
+        </div>
+      </div>
+    </div><!-- /table -->
+
+  </div><!-- /content -->
+</div><!-- /main -->
+
+<!-- ══════════════════════════════════════════════════════════════════════
+     ONEDRIVE CONNECT MODAL
+══════════════════════════════════════════════════════════════════════ -->
+<div class="modal-overlay hidden" id="connect-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-icon"><i class="fab fa-microsoft"></i></div>
+      <div>
+        <div class="modal-title">Connect to OneDrive</div>
+        <div class="modal-subtitle">Live Excel data integration via Microsoft Graph API</div>
+      </div>
+    </div>
+    <div class="modal-body">
+      <div class="info-box">
+        <i class="fas fa-circle-info"></i>
+        <strong>How it works:</strong> Authenticate with your Microsoft 365 account.
+        The dashboard fetches your Excel file from OneDrive via Microsoft Graph API
+        and auto-refreshes every 5 minutes to keep data live.
+      </div>
+      <div class="form-group">
+        <label class="form-label">Azure AD Application (Client) ID <span class="req">*</span></label>
+        <input class="form-input" type="text" id="modal-client-id"
+               placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+               value="">
+        <div class="form-hint">
+          Register an app in Azure AD → Authentication → Add Redirect URI (this page URL) →
+          API Permissions: Files.Read.All, Sites.Read.All
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">OneDrive File Path / Item ID <span class="req">*</span></label>
+        <input class="form-input" type="text" id="modal-file-path"
+               placeholder="e.g.  /me/drive/root:/Reports/QA_Data.xlsx  or  drive item ID">
+        <div class="form-hint">
+          Full path from OneDrive root, e.g.
+          <code style="background:#f1f5f9;padding:1px 5px;border-radius:4px">/Reports/QA_Dashboard.xlsx</code>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Sheet Name</label>
+        <input class="form-input" type="text" id="modal-sheet-name"
+               placeholder="Sheet1" value="Sheet1">
+        <div class="form-hint">The worksheet tab name inside the Excel file.</div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Auto-Refresh Interval</label>
+        <select class="form-input" id="modal-refresh-interval">
+          <option value="60000">Every 1 minute</option>
+          <option value="300000" selected>Every 5 minutes</option>
+          <option value="600000">Every 10 minutes</option>
+          <option value="1800000">Every 30 minutes</option>
+          <option value="0">Manual only</option>
+        </select>
+      </div>
+
+      <!-- Demo mode toggle -->
+      <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:12px 14px;margin-top:4px">
+        <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:13px;font-weight:500;color:#15803d">
+          <input type="checkbox" id="demo-mode" checked
+                 style="width:16px;height:16px;accent-color:var(--success)">
+          Use Demo Data (no authentication required)
+        </label>
+        <div style="font-size:11.5px;color:#166534;margin-top:4px;margin-left:26px">
+          Populate the dashboard with realistic sample data to explore all features.
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeConnectModal()">Cancel</button>
+      <button class="btn btn-primary" id="connect-btn" onclick="initiateConnection()">
+        <i class="fab fa-microsoft"></i> Connect & Load Data
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════
+     DRILL-DOWN SIDE PANEL
+══════════════════════════════════════════════════════════════════════ -->
+<div class="drilldown-panel" id="drilldown-panel">
+  <div class="drilldown-header">
+    <div>
+      <div style="font-size:15px;font-weight:700" id="drilldown-title">Drill Down</div>
+      <div style="font-size:12px;color:var(--text-muted)" id="drilldown-subtitle"></div>
+    </div>
+    <button class="close-btn" onclick="closeDrilldown()"><i class="fas fa-xmark"></i></button>
+  </div>
+  <div class="drilldown-body" id="drilldown-body"></div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════
+     TOAST CONTAINER
+══════════════════════════════════════════════════════════════════════ -->
+<div id="toast-container"></div>
+
+<!-- ══════════════════════════════════════════════════════════════════════
+     JAVASCRIPT
+══════════════════════════════════════════════════════════════════════ -->
+<script>
+/* ======================================================================
+   CONSTANTS & CONFIGURATION
+   ====================================================================== */
+const CONFIG = {
+  msalConfig: {
+    auth: {
+      clientId: '',           // Set via modal
+      authority: 'https://login.microsoftonline.com/common',
+      redirectUri: window.location.href.split('?')[0]
+    },
+    cache: { cacheLocation: 'sessionStorage', storeAuthStateInCookie: false }
+  },
+  loginScopes: ['Files.Read.All', 'User.Read'],
+  graphBase: 'https://graph.microsoft.com/v1.0',
+  filePath: '',               // Set via modal
+  sheetName: 'Sheet1',
+  refreshInterval: 300000,    // 5 min default
+  rowsPerPage: 15
+};
+
+/* Column definitions (in order expected from Excel) */
+const COLUMNS = [
+  'Date','Task Type','Title','Studio','Name',
+  'TC Created','TC Executed',
+  'Blocker','Critical','Major','Minor','Hot Fix Bugs',
+  'Levels Assigned','Levels Completed',
+  'Total Bugs','Retest/Regression','Areas Covered'
+];
+
+/* Chart.js global defaults */
+Chart.defaults.font.family = "'Inter', sans-serif";
+Chart.defaults.font.size   = 12;
+Chart.defaults.color       = '#64748b';
+Chart.defaults.plugins.tooltip.padding = 10;
+Chart.defaults.plugins.tooltip.cornerRadius = 8;
+Chart.defaults.plugins.tooltip.backgroundColor = '#1e293b';
+Chart.defaults.plugins.tooltip.titleColor = '#f8fafc';
+Chart.defaults.plugins.tooltip.bodyColor  = '#cbd5e1';
+Chart.defaults.plugins.legend.labels.usePointStyle = true;
+Chart.defaults.plugins.legend.labels.pointStyleWidth = 10;
+
+/* ======================================================================
+   STATE
+   ====================================================================== */
+let state = {
+  rawData:      [],   // All rows from Excel (parsed objects)
+  filteredData: [],   // After filter application
+  msalInstance: null,
+  accessToken:  null,
+  refreshTimer: null,
+  charts:       {},   // Chart.js instances keyed by canvas ID
+  currentPage:  1,
+  sortCol:      0,
+  sortDir:      'asc',
+  demoMode:     true,
+  isConnected:  false,
+  bugTrendType: 'line' // 'line' or 'bar'
+};
+
+/* ======================================================================
+   UTILITY HELPERS
+   ====================================================================== */
+const $ = id => document.getElementById(id);
+const fmt = (n) => (n ?? 0).toLocaleString();
+const sum = (arr, key) => arr.reduce((a, r) => a + (parseFloat(r[key]) || 0), 0);
+const pct = (a, b) => b === 0 ? 0 : Math.round((a / b) * 100);
+
+/* Group array by a key, summing numeric fields */
+function groupBy(data, key) {
+  return data.reduce((acc, row) => {
+    const g = row[key] || 'Unknown';
+    if (!acc[g]) acc[g] = { label: g };
+    COLUMNS.slice(5).forEach(c => {
+      acc[g][c] = (acc[g][c] || 0) + (parseFloat(row[c]) || 0);
+    });
+    return acc;
+  }, {});
+}
+
+/* Build sorted date labels */
+function dateLabels(data) {
+  const set = new Set(data.map(r => r['Date']));
+  return [...set].sort();
+}
+
+/* Sum values per date */
+function perDate(data, key) {
+  const map = {};
+  data.forEach(r => {
+    const d = r['Date'];
+    if (d) map[d] = (map[d] || 0) + (parseFloat(r[key]) || 0);
+  });
+  return map;
+}
+
+/* Palette */
+const COLORS = {
+  blocker:  { bg: 'rgba(239,68,68,.75)',  border: '#ef4444' },
+  critical: { bg: 'rgba(249,115,22,.75)', border: '#f97316' },
+  major:    { bg: 'rgba(245,158,11,.75)', border: '#f59e0b' },
+  minor:    { bg: 'rgba(132,204,22,.75)', border: '#84cc16' },
+  hotfix:   { bg: 'rgba(168,85,247,.75)', border: '#a855f7' },
+  tc_c:     { bg: 'rgba(14,165,233,.75)', border: '#0ea5e9' },
+  tc_e:     { bg: 'rgba(16,185,129,.75)', border: '#10b981' },
+  total:    { bg: 'rgba(79,70,229,.75)',  border: '#4f46e5' },
+  level_a:  { bg: 'rgba(99,102,241,.75)', border: '#6366f1' },
+  level_c:  { bg: 'rgba(16,185,129,.75)', border: '#10b981' },
+  retest:   { bg: 'rgba(6,182,212,.75)',  border: '#06b6d4' }
+};
+
+const PIE_PALETTE = [
+  '#ef4444','#f97316','#f59e0b','#84cc16',
+  '#10b981','#0ea5e9','#4f46e5','#a855f7',
+  '#ec4899','#06b6d4'
+];
+
+/* ======================================================================
+   DEMO DATA GENERATOR
+   ====================================================================== */
+function generateDemoData() {
+  const taskTypes = ['Functional Testing','Regression','Smoke Testing','Exploratory','Performance'];
+  const studios   = ['Studio Alpha','Studio Beta','Studio Gamma','Studio Delta'];
+  const names     = ['Alice','Bob','Carol','David','Eve','Frank'];
+  const areas     = ['Login Module','Payment Gateway','UI/UX','API Layer','Database','Notifications'];
+
+  const rows = [];
+  const today = new Date();
+
+  for (let i = 89; i >= 0; i--) {
+    const d = new Date(today);
+    d.setDate(d.getDate() - i);
+    const dateStr = d.toISOString().split('T')[0];
+
+    /* 1–3 entries per day */
+    const count = Math.floor(Math.random() * 3) + 1;
+    for (let j = 0; j < count; j++) {
+      const tc_c = Math.floor(Math.random() * 20) + 2;
+      const tc_e = Math.floor(Math.random() * tc_c);
+      const bl   = Math.floor(Math.random() * 3);
+      const cr   = Math.floor(Math.random() * 5);
+      const ma   = Math.floor(Math.random() * 10);
+      const mi   = Math.floor(Math.random() * 8);
+      const hf   = Math.floor(Math.random() * 4);
+      const la   = Math.floor(Math.random() * 15) + 5;
+      const lc   = Math.floor(Math.random() * la);
+      rows.push({
+        'Date':            dateStr,
+        'Task Type':       taskTypes[Math.floor(Math.random() * taskTypes.length)],
+        'Title':           `Sprint ${Math.floor(i/7)+1} - ${areas[Math.floor(Math.random()*areas.length)]}`,
+        'Studio':          studios[Math.floor(Math.random() * studios.length)],
+        'Name':            names[Math.floor(Math.random() * names.length)],
+        'TC Created':      tc_c,
+        'TC Executed':     tc_e,
+        'Blocker':         bl,
+        'Critical':        cr,
+        'Major':           ma,
+        'Minor':           mi,
+        'Hot Fix Bugs':    hf,
+        'Levels Assigned': la,
+        'Levels Completed':lc,
+        'Total Bugs':      bl + cr + ma + mi + hf,
+        'Retest/Regression': Math.floor(Math.random() * 8),
+        'Areas Covered':   areas[Math.floor(Math.random() * areas.length)]
+      });
+    }
+  }
+  return rows;
+}
+
+/* ======================================================================
+   MICROSOFT AUTHENTICATION & GRAPH API
+   ====================================================================== */
+async function initMSAL(clientId) {
+  CONFIG.msalConfig.auth.clientId = clientId;
+  state.msalInstance = new msal.PublicClientApplication(CONFIG.msalConfig);
+  await state.msalInstance.initialize();
+}
+
+async function getAccessToken() {
+  const accounts = state.msalInstance.getAllAccounts();
+  const req = { scopes: CONFIG.loginScopes, account: accounts[0] };
+  try {
+    const res = await state.msalInstance.acquireTokenSilent(req);
+    return res.accessToken;
+  } catch {
+    const res = await state.msalInstance.acquireTokenPopup(req);
+    return res.accessToken;
+  }
+}
+
+/**
+ * Fetches the Excel file from OneDrive via Microsoft Graph API
+ * Downloads binary → parses with SheetJS → returns array of row objects
+ */
+async function fetchOneDriveExcel(token, filePath, sheetName) {
+  setSyncStatus('syncing', 'Fetching…');
+
+  // Build Graph endpoint – supports both path-based and item-ID
+  let endpoint;
+  if (filePath.startsWith('/me/drive') || filePath.startsWith('/drives')) {
+    endpoint = `${CONFIG.graphBase}${filePath}:/content`;
+  } else {
+    // Treat as path under /me/drive/root:
+    endpoint = `${CONFIG.graphBase}/me/drive/root:${filePath}:/content`;
+  }
+
+  const res = await fetch(endpoint, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+
+  if (!res.ok) throw new Error(`Graph API error: ${res.status} ${res.statusText}`);
+
+  const buffer = await res.arrayBuffer();
+  const wb     = XLSX.read(buffer, { type: 'array', cellDates: true });
+  const ws     = wb.Sheets[sheetName] || wb.Sheets[wb.SheetNames[0]];
+  const json   = XLSX.utils.sheet_to_json(ws, { defval: '' });
+
+  /* Normalise date fields */
+  return json.map(row => {
+    const r = { ...row };
+    if (r['Date'] instanceof Date) {
+      r['Date'] = r['Date'].toISOString().split('T')[0];
+    } else if (typeof r['Date'] === 'number') {
+      // Excel serial date
+      const d = XLSX.SSF.parse_date_code(r['Date']);
+      r['Date'] = `${d.y}-${String(d.m).padStart(2,'0')}-${String(d.d).padStart(2,'0')}`;
+    }
+    /* Coerce numeric columns */
+    ['TC Created','TC Executed','Blocker','Critical','Major','Minor',
+     'Hot Fix Bugs','Levels Assigned','Levels Completed',
+     'Total Bugs','Retest/Regression'].forEach(col => {
+      r[col] = parseFloat(r[col]) || 0;
+    });
+    return r;
+  });
+}
+
+/* ======================================================================
+   CONNECTION FLOW
+   ====================================================================== */
+async function initiateConnection() {
+  const demoMode  = $('demo-mode').checked;
+  const clientId  = $('modal-client-id').value.trim();
+  const filePath  = $('modal-file-path').value.trim();
+  const sheetName = $('modal-sheet-name').value.trim() || 'Sheet1';
+  const interval  = parseInt($('modal-refresh-interval').value);
+
+  CONFIG.sheetName       = sheetName;
+  CONFIG.refreshInterval = interval;
+  state.demoMode         = demoMode;
+
+  const btn = $('connect-btn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="loading-spinner"></span> Connecting…';
+
+  try {
+    if (demoMode) {
+      /* ── Demo mode: use generated data ── */
+      await new Promise(r => setTimeout(r, 800)); // Simulate network delay
+      state.rawData    = generateDemoData();
+      state.isConnected = true;
+      setSyncStatus('connected', 'Demo Mode');
+      showToast('Demo data loaded successfully!', 'success');
+    } else {
+      /* ── Real OneDrive mode ── */
+      if (!clientId) { showToast('Please enter your Azure AD Client ID', 'error'); return; }
+      if (!filePath)  { showToast('Please enter the OneDrive file path', 'error'); return; }
+
+      CONFIG.filePath = filePath;
+      await initMSAL(clientId);
+      state.accessToken = await getAccessToken();
+      state.rawData     = await fetchOneDriveExcel(state.accessToken, filePath, sheetName);
+      state.isConnected = true;
+      setSyncStatus('connected', 'Live – OneDrive');
+      showToast(`Loaded ${state.rawData.length} rows from OneDrive ✓`, 'success');
+
+      /* Start auto-refresh timer */
+      if (interval > 0) {
+        clearInterval(state.refreshTimer);
+        state.refreshTimer = setInterval(autoRefresh, interval);
+      }
+    }
+
+    closeConnectModal();
+    loadData(state.rawData);
+    updateSyncTime();
+
+  } catch (err) {
+    console.error(err);
+    setSyncStatus('error', 'Connection failed');
+    showToast(`Error: ${err.message}`, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<i class="fab fa-microsoft"></i> Connect & Load Data';
+  }
+}
+
+/* Auto-refresh callback */
+async function autoRefresh() {
+  if (state.demoMode || !state.isConnected) return;
+  try {
+    setSyncStatus('syncing', 'Auto-refreshing…');
+    state.accessToken = await getAccessToken();
+    state.rawData = await fetchOneDriveExcel(
+      state.accessToken, CONFIG.filePath, CONFIG.sheetName
+    );
+    applyFilters();
+    updateSyncTime();
+    setSyncStatus('connected', 'Live – OneDrive');
+    showToast('Data refreshed from OneDrive', 'info');
+  } catch (err) {
+    setSyncStatus('error', 'Refresh failed');
+    showToast(`Auto-refresh error: ${err.message}`, 'error');
+  }
+}
+
+/* Manual refresh */
+async function manualRefresh() {
+  if (!state.isConnected) {
+    openConnectModal();
+    return;
+  }
+  if (state.demoMode) {
+    showToast('Regenerating demo data…', 'info');
+    state.rawData = generateDemoData();
+    applyFilters();
+    updateSyncTime();
+    return;
+  }
+  await autoRefresh();
+}
+
+/* ======================================================================
+   DATA LOADING & FILTERING
+   ====================================================================== */
+function loadData(data) {
+  state.rawData = data;
+
+  /* Populate filter dropdowns */
+  const taskTypes = [...new Set(data.map(r => r['Task Type']).filter(Boolean))].sort();
+  const studios   = [...new Set(data.map(r => r['Studio']).filter(Boolean))].sort();
+
+  const ttSel = $('filter-task-type');
+  ttSel.innerHTML = '<option value="">All Types</option>';
+  taskTypes.forEach(t => ttSel.add(new Option(t, t)));
+
+  const stSel = $('filter-studio');
+  stSel.innerHTML = '<option value="">All Studios</option>';
+  studios.forEach(s => stSel.add(new Option(s, s)));
+
+  /* Set default date range from data */
+  const dates = data.map(r => r['Date']).filter(Boolean).sort();
+  if (dates.length) {
+    $('filter-date-from').value = dates[0];
+    $('filter-date-to').value   = dates[dates.length - 1];
+  }
+
+  applyFilters();
+}
+
+function applyFilters() {
+  const from     = $('filter-date-from').value;
+  const to       = $('filter-date-to').value;
+  const taskType = $('filter-task-type').value;
+  const studio   = $('filter-studio').value;
+
+  state.filteredData = state.rawData.filter(row => {
+    if (from     && row['Date'] < from)         return false;
+    if (to       && row['Date'] > to)           return false;
+    if (taskType && row['Task Type'] !== taskType) return false;
+    if (studio   && row['Studio']   !== studio)   return false;
+    return true;
+  });
+
+  /* Date range label */
+  const dates = state.filteredData.map(r=>r['Date']).filter(Boolean).sort();
+  if (dates.length) {
+    $('data-range-label').textContent =
+      `${dates[0]}  →  ${dates[dates.length-1]}  (${state.filteredData.length} records)`;
+  }
+
+  renderAll();
+}
+
+function clearAllFilters() {
+  $('filter-date-from').value  = '';
+  $('filter-date-to').value    = '';
+  $('filter-task-type').value  = '';
+  $('filter-studio').value     = '';
+  document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
+  $('chip-all').classList.add('active');
+  if (state.rawData.length) {
+    const dates = state.rawData.map(r=>r['Date']).filter(Boolean).sort();
+    $('filter-date-from').value = dates[0];
+    $('filter-date-to').value   = dates[dates.length-1];
+  }
+  applyFilters();
+}
+
+function setQuickDate(days) {
+  const to   = new Date();
+  const from = new Date();
+  from.setDate(from.getDate() - days + 1);
+  $('filter-date-to').value   = to.toISOString().split('T')[0];
+  $('filter-date-from').value = from.toISOString().split('T')[0];
+  document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
+  applyFilters();
+}
+
+function clearDateFilter() {
+  clearAllFilters();
+}
+
+/* ======================================================================
+   RENDER ALL — KPIs + Charts + Table
+   ====================================================================== */
+function renderAll() {
+  renderKPIs();
+  renderBugTrend();
+  renderBugPie();
+  renderTCTrend();
+  renderTaskPie();
+  renderLevelsChart();
+  renderStudioBugs();
+  renderBugDetailCharts();
+  renderTCDetailCharts();
+  renderLevelDetailCharts();
+  renderTable();
+}
+
+/* ======================================================================
+   KPI CARDS
+   ====================================================================== */
+function renderKPIs() {
+  const d = state.filteredData;
+  const prev = state.rawData.length > d.length;  // crude "comparison" flag
+
+  const kpis = [
+    { label:'Total Bugs',       value: sum(d,'Total Bugs'),         color:'red',    icon:'fas fa-bug',              trend: prev ? 'down' : 'flat' },
+    { label:'Blockers',         value: sum(d,'Blocker'),            color:'red',    icon:'fas fa-circle-stop',       trend: 'flat' },
+    { label:'Critical',         value: sum(d,'Critical'),           color:'orange', icon:'fas fa-triangle-exclamation', trend:'flat' },
+    { label:'Major',            value: sum(d,'Major'),              color:'yellow', icon:'fas fa-circle-exclamation', trend:'flat' },
+    { label:'Minor',            value: sum(d,'Minor'),              color:'lime',   icon:'fas fa-circle-minus',      trend:'flat' },
+    { label:'TC Created',       value: sum(d,'TC Created'),         color:'blue',   icon:'fas fa-file-circle-plus',  trend:'up' },
+    { label:'TC Executed',      value: sum(d,'TC Executed'),        color:'green',  icon:'fas fa-circle-check',      trend:'up' },
+    { label:'Execution Rate',   value: pct(sum(d,'TC Executed'), sum(d,'TC Created')) + '%',
+                                                                     color:'purple', icon:'fas fa-percent',           trend: 'flat' },
+    { label:'Levels Assigned',  value: sum(d,'Levels Assigned'),    color:'indigo', icon:'fas fa-layer-group',       trend:'flat' },
+    { label:'Levels Completed', value: sum(d,'Levels Completed'),   color:'green',  icon:'fas fa-check-double',      trend:'up' },
+    { label:'Hot Fix Bugs',     value: sum(d,'Hot Fix Bugs'),       color:'orange', icon:'fas fa-fire',              trend:'flat' },
+    { label:'Retest/Regression',value: sum(d,'Retest/Regression'),  color:'blue',   icon:'fas fa-rotate',            trend:'flat' },
+  ];
+
+  const grid = $('kpi-grid');
+  grid.innerHTML = kpis.map(k => `
+    <div class="kpi-card ${k.color}">
+      <div class="kpi-icon"><i class="${k.icon}"></i></div>
+      <div class="kpi-label">${k.label}</div>
+      <div class="kpi-value">${fmt(k.value)}</div>
+      <div class="kpi-trend ${k.trend}">
+        ${k.trend==='up'   ? '<i class="fas fa-arrow-trend-up"></i> Improving'  : ''}
+        ${k.trend==='down' ? '<i class="fas fa-arrow-trend-down"></i> Declining' : ''}
+        ${k.trend==='flat' ? '<i class="fas fa-minus"></i> Stable'              : ''}
+      </div>
+    </div>
+  `).join('');
+}
+
+/* ======================================================================
+   CHART BUILDERS — shared options factory
+   ====================================================================== */
+function lineOpts(title, yLabel = '') {
+  return {
+    responsive: true,
+    maintainAspectRatio: true,
+    interaction: { mode: 'index', intersect: false },
+    plugins: {
+      legend:  { position: 'top' },
+      tooltip: { mode: 'index' }
+    },
+    scales: {
+      x: {
+        type: 'category',
+        ticks: { maxRotation: 45, maxTicksLimit: 14, font: { size: 11 } },
+        grid:  { display: false }
+      },
+      y: {
+        beginAtZero: true,
+        title: yLabel ? { display: true, text: yLabel } : {},
+        grid:  { color: 'rgba(0,0,0,.05)' }
+      }
+    }
+  };
+}
+
+function pieOpts(position = 'right') {
+  return {
+    responsive: true,
+    maintainAspectRatio: true,
+    plugins: {
+      legend: { position },
+      tooltip: {
+        callbacks: {
+          label: ctx => {
+            const total = ctx.chart.data.datasets[0].data.reduce((a,b) => a+b, 0);
+            const pct   = total ? Math.round(ctx.parsed / total * 100) : 0;
+            return ` ${ctx.label}: ${fmt(ctx.parsed)} (${pct}%)`;
+          }
+        }
+      }
+    }
+  };
+}
+
+/* Destroy old chart instance if it exists */
+function makeChart(id, type, data, opts) {
+  if (state.charts[id]) state.charts[id].destroy();
+  const ctx = $(id);
+  if (!ctx) return;
+  state.charts[id] = new Chart(ctx, { type, data, options: opts });
+}
+
+/* ── BUG TREND ─────────────────────────────────────────────────────── */
+function renderBugTrend() {
+  const d      = state.filteredData;
+  const labels = dateLabels(d);
+  const mkDS   = (key, cfg) => ({
+    label: key,
+    data:  labels.map(l => perDate(d, key)[l] || 0),
+    borderColor:     cfg.border,
+    backgroundColor: cfg.bg,
+    borderWidth: 2,
+    tension: .4,
+    pointRadius: 3,
+    fill: state.bugTrendType === 'bar'
+  });
+
+  const type = state.bugTrendType;
+  makeChart('chart-bug-trend', type, {
+    labels,
+    datasets: [
+      { ...mkDS('Blocker',  COLORS.blocker),  type },
+      { ...mkDS('Critical', COLORS.critical), type },
+      { ...mkDS('Major',    COLORS.major),    type },
+      { ...mkDS('Minor',    COLORS.minor),    type },
+      { ...mkDS('Total Bugs', COLORS.total),
+        borderWidth: type==='line' ? 3 : 2,
+        borderDash:  type==='line' ? [4,4] : [] }
+    ]
+  }, lineOpts('Bug Trend', 'Bug Count'));
+}
+
+function toggleBugTrendType() {
+  state.bugTrendType = state.bugTrendType === 'line' ? 'bar' : 'line';
+  $('trend-toggle-icon').className = state.bugTrendType === 'line'
+    ? 'fas fa-chart-bar' : 'fas fa-chart-line';
+  renderBugTrend();
+}
+
+/* ── BUG PIE ───────────────────────────────────────────────────────── */
+function renderBugPie() {
+  const d = state.filteredData;
+  const vals = [
+    sum(d,'Blocker'),
+    sum(d,'Critical'),
+    sum(d,'Major'),
+    sum(d,'Minor'),
+    sum(d,'Hot Fix Bugs')
+  ];
+  makeChart('chart-bug-pie', 'doughnut', {
+    labels: ['Blocker','Critical','Major','Minor','Hot Fix'],
+    datasets: [{
+      data: vals,
+      backgroundColor: [
+        COLORS.blocker.border, COLORS.critical.border,
+        COLORS.major.border,   COLORS.minor.border,
+        COLORS.hotfix.border
+      ],
+      borderWidth: 2,
+      borderColor: '#fff',
+      hoverOffset: 10
+    }]
+  }, pieOpts('bottom'));
+}
+
+/* ── TC TREND ──────────────────────────────────────────────────────── */
+function renderTCTrend() {
+  const d      = state.filteredData;
+  const labels = dateLabels(d);
+  const mkBar  = (key, cfg) => ({
+    label: key,
+    data:  labels.map(l => perDate(d, key)[l] || 0),
+    backgroundColor: cfg.bg,
+    borderColor:     cfg.border,
+    borderWidth: 1.5,
+    borderRadius: 4
+  });
+  makeChart('chart-tc-trend', 'bar', {
+    labels,
+    datasets: [ mkBar('TC Created', COLORS.tc_c), mkBar('TC Executed', COLORS.tc_e) ]
+  }, {
+    ...lineOpts('TC Trend', 'Count'),
+    scales: {
+      ...lineOpts('').scales,
+      x: { ...lineOpts('').scales.x, stacked: false },
+      y: { ...lineOpts('').scales.y, stacked: false }
+    }
+  });
+}
+
+/* ── TASK TYPE PIE ─────────────────────────────────────────────────── */
+function renderTaskPie() {
+  const d      = state.filteredData;
+  const groups = groupBy(d, 'Task Type');
+  const labels = Object.keys(groups);
+  const values = labels.map(l => groups[l]['Total Bugs'] || 0);
+  makeChart('chart-task-pie', 'pie', {
+    labels,
+    datasets: [{
+      data: values,
+      backgroundColor: PIE_PALETTE.slice(0, labels.length),
+      borderWidth: 2,
+      borderColor: '#fff',
+      hoverOffset: 8
+    }]
+  }, pieOpts('bottom'));
+}
+
+/* ── LEVELS CHART (Overview) ───────────────────────────────────────── */
+function renderLevelsChart() {
+  const d      = state.filteredData;
+  const labels = dateLabels(d);
+  makeChart('chart-levels', 'bar', {
+    labels,
+    datasets: [
+      {
+        label: 'Assigned',
+        data:  labels.map(l => perDate(d,'Levels Assigned')[l] || 0),
+        backgroundColor: COLORS.level_a.bg,
+        borderColor: COLORS.level_a.border,
+        borderWidth: 1.5,
+        borderRadius: 4
+      },
+      {
+        label: 'Completed',
+        data:  labels.map(l => perDate(d,'Levels Completed')[l] || 0),
+        backgroundColor: COLORS.level_c.bg,
+        borderColor: COLORS.level_c.border,
+        borderWidth: 1.5,
+        borderRadius: 4
+      }
+    ]
+  }, lineOpts('Levels','Count'));
+}
+
+/* ── BUGS BY STUDIO ───────────────────────────────────────────────── */
+function renderStudioBugs() {
+  const d      = state.filteredData;
+  const groups = groupBy(d, 'Studio');
+  const labels = Object.keys(groups);
+  makeChart('chart-studio-bugs', 'bar', {
+    labels,
+    datasets: [
+      { label:'Blocker',  data: labels.map(l => groups[l]['Blocker']  || 0), backgroundColor: COLORS.blocker.bg,  borderRadius: 4 },
+      { label:'Critical', data: labels.map(l => groups[l]['Critical'] || 0), backgroundColor: COLORS.critical.bg, borderRadius: 4 },
+      { label:'Major',    data: labels.map(l => groups[l]['Major']    || 0), backgroundColor: COLORS.major.bg,    borderRadius: 4 },
+      { label:'Minor',    data: labels.map(l => groups[l]['Minor']    || 0), backgroundColor: COLORS.minor.bg,    borderRadius: 4 }
+    ]
+  }, {
+    ...lineOpts('Bugs by Studio','Bugs'),
+    scales: {
+      ...lineOpts('').scales,
+      x: { stacked: true, grid: { display: false }, ticks: { font: { size: 11 } } },
+      y: { stacked: true, beginAtZero: true, grid: { color: 'rgba(0,0,0,.05)' } }
+    }
+  });
+}
+
+/* ── BUG DETAIL CHARTS (Bug Analysis section) ──────────────────────── */
+function renderBugDetailCharts() {
+  const d      = state.filteredData;
+  const labels = dateLabels(d);
+  const lineDs = (key, cfg) => ({
+    label: key,
+    data:  labels.map(l => perDate(d, key)[l] || 0),
+    borderColor: cfg.border,
+    backgroundColor: cfg.bg,
+    borderWidth: 2, tension: .4, pointRadius: 4, fill: true
+  });
+
+  makeChart('chart-blocker', 'line', {
+    labels,
+    datasets: [lineDs('Blocker', COLORS.blocker)]
+  }, lineOpts('Blockers','Count'));
+
+  makeChart('chart-critical', 'line', {
+    labels,
+    datasets: [lineDs('Critical', COLORS.critical)]
+  }, lineOpts('Critical Bugs','Count'));
+
+  makeChart('chart-major-minor', 'bar', {
+    labels,
+    datasets: [
+      { label:'Major', data: labels.map(l => perDate(d,'Major')[l]||0),
+        backgroundColor: COLORS.major.bg, borderRadius: 4 },
+      { label:'Minor', data: labels.map(l => perDate(d,'Minor')[l]||0),
+        backgroundColor: COLORS.minor.bg, borderRadius: 4 }
+    ]
+  }, { ...lineOpts('','Count'), scales: {
+    x: { stacked: true, grid: { display:false }, ticks:{ maxTicksLimit:14 } },
+    y: { stacked: true, beginAtZero: true, grid: { color:'rgba(0,0,0,.05)' } }
+  }});
+
+  makeChart('chart-hotfix', 'line', {
+    labels,
+    datasets: [lineDs('Hot Fix Bugs', COLORS.hotfix)]
+  }, lineOpts('Hot Fix Bugs','Count'));
+
+  makeChart('chart-retest', 'line', {
+    labels,
+    datasets: [lineDs('Retest/Regression', COLORS.retest)]
+  }, lineOpts('Retest/Regression','Count'));
+}
+
+/* ── TC DETAIL CHARTS (Test Cases section) ─────────────────────────── */
+function renderTCDetailCharts() {
+  const d      = state.filteredData;
+  const labels = dateLabels(d);
+
+  makeChart('chart-tc-created', 'line', {
+    labels,
+    datasets: [{
+      label: 'TC Created',
+      data:  labels.map(l => perDate(d,'TC Created')[l] || 0),
+      borderColor: COLORS.tc_c.border,
+      backgroundColor: COLORS.tc_c.bg,
+      borderWidth: 2, tension: .4, fill: true, pointRadius: 3
+    }]
+  }, lineOpts('TC Created','Count'));
+
+  makeChart('chart-tc-executed', 'line', {
+    labels,
+    datasets: [{
+      label: 'TC Executed',
+      data:  labels.map(l => perDate(d,'TC Executed')[l] || 0),
+      borderColor: COLORS.tc_e.border,
+      backgroundColor: COLORS.tc_e.bg,
+      borderWidth: 2, tension: .4, fill: true, pointRadius: 3
+    }]
+  }, lineOpts('TC Executed','Count'));
+
+  /* Donut – execution rate */
+  const created  = sum(d,'TC Created');
+  const executed = sum(d,'TC Executed');
+  const pending  = Math.max(created - executed, 0);
+  makeChart('chart-tc-rate-donut', 'doughnut', {
+    labels: ['Executed','Pending'],
+    datasets: [{
+      data: [executed, pending],
+      backgroundColor: [COLORS.tc_e.border, '#e2e8f0'],
+      borderWidth: 2, borderColor: '#fff', hoverOffset: 8
+    }]
+  }, {
+    ...pieOpts('bottom'),
+    plugins: {
+      ...pieOpts('bottom').plugins,
+      centerText: true // custom plugin below
+    },
+    cutout: '70%'
+  });
+
+  /* TC per studio grouped bar */
+  const groups = groupBy(d, 'Studio');
+  const sLabels = Object.keys(groups);
+  makeChart('chart-tc-studio', 'bar', {
+    labels: sLabels,
+    datasets: [
+      { label:'Created',  data: sLabels.map(l => groups[l]['TC Created']  || 0),
+        backgroundColor: COLORS.tc_c.bg, borderRadius: 6 },
+      { label:'Executed', data: sLabels.map(l => groups[l]['TC Executed'] || 0),
+        backgroundColor: COLORS.tc_e.bg, borderRadius: 6 }
+    ]
+  }, lineOpts('TC per Studio','Count'));
+}
+
+/* ── LEVELS DETAIL CHARTS ───────────────────────────────────────────── */
+function renderLevelDetailCharts() {
+  const d      = state.filteredData;
+  const labels = dateLabels(d);
+
+  makeChart('chart-levels-detail', 'bar', {
+    labels,
+    datasets: [
+      { label:'Assigned',  data: labels.map(l=>perDate(d,'Levels Assigned')[l]||0),
+        backgroundColor: COLORS.level_a.bg, borderRadius:4 },
+      { label:'Completed', data: labels.map(l=>perDate(d,'Levels Completed')[l]||0),
+        backgroundColor: COLORS.level_c.bg, borderRadius:4 }
+    ]
+  }, lineOpts('Levels Detail','Count'));
+
+  /* Completion rate per studio */
+  const groups  = groupBy(d, 'Studio');
+  const sLabels = Object.keys(groups);
+  makeChart('chart-levels-studio', 'bar', {
+    labels: sLabels,
+    datasets: [{
+      label:'Completion %',
+      data: sLabels.map(l => {
+        const a = groups[l]['Levels Assigned']  || 0;
+        const c = groups[l]['Levels Completed'] || 0;
+        return a ? Math.round(c/a*100) : 0;
+      }),
+      backgroundColor: PIE_PALETTE.slice(0, sLabels.length),
+      borderRadius: 6
+    }]
+  }, {
+    ...lineOpts('Levels by Studio','% Completion'),
+    scales: {
+      ...lineOpts('').scales,
+      y: { beginAtZero:true, max:100, grid: { color:'rgba(0,0,0,.05)' },
+           ticks: { callback: v => v + '%' } }
+    }
+  });
+}
+
+/* ======================================================================
+   DATA TABLE
+   ====================================================================== */
+const TABLE_COLS = ['Date','Task Type','Studio','Name',
+                    'TC Created','TC Executed','Total Bugs',
+                    'Blocker','Critical','Major','Minor'];
+
+function renderTable() {
+  const searchTerm = $('table-search-input').value.toLowerCase();
+
+  let data = state.filteredData.filter(row =>
+    TABLE_COLS.some(c => String(row[c] ?? '').toLowerCase().includes(searchTerm))
+  );
+
+  /* Sorting */
+  data = [...data].sort((a,b) => {
+    const col = TABLE_COLS[state.sortCol];
+    const va  = a[col] ?? '';
+    const vb  = b[col] ?? '';
+    const n   = (v) => !isNaN(v) && v !== '';
+    const cmp = n(va) && n(vb) ? va - vb : String(va).localeCompare(String(vb));
+    return state.sortDir === 'asc' ? cmp : -cmp;
+  });
+
+  const total   = data.length;
+  const pages   = Math.max(1, Math.ceil(total / CONFIG.rowsPerPage));
+  state.currentPage = Math.min(state.currentPage, pages);
+  const start   = (state.currentPage - 1) * CONFIG.rowsPerPage;
+  const pageData = data.slice(start, start + CONFIG.rowsPerPage);
+
+  /* Header */
+  $('table-head').innerHTML = `<tr>${
+    TABLE_COLS.map((c, i) => `
+      <th onclick="sortTable(${i})" class="${state.sortCol===i?'sorted':''}">
+        ${c} <span class="sort-icon">
+          ${state.sortCol===i ? (state.sortDir==='asc'?'▲':'▼') : '⇅'}
+        </span>
+      </th>
+    `).join('')
+  }</tr>`;
+
+  /* Body */
+  if (!pageData.length) {
+    $('table-body').innerHTML = `
+      <tr><td colspan="${TABLE_COLS.length}" style="padding:40px;text-align:center;color:var(--text-muted)">
+        <i class="fas fa-search" style="font-size:24px;display:block;margin-bottom:8px;opacity:.4"></i>
+        No records match the current filters.
+      </td></tr>`;
+  } else {
+    $('table-body').innerHTML = pageData.map(row => `
+      <tr>
+        <td>${row['Date'] || '—'}</td>
+        <td><span class="badge badge-purple">${row['Task Type'] || '—'}</span></td>
+        <td>${row['Studio'] || '—'}</td>
+        <td>${row['Name']   || '—'}</td>
+        <td style="text-align:right">${fmt(row['TC Created'])}</td>
+        <td style="text-align:right">${fmt(row['TC Executed'])}</td>
+        <td style="text-align:right;font-weight:600">${fmt(row['Total Bugs'])}</td>
+        <td style="text-align:right">${badgeNum(row['Blocker'],  'red')}</td>
+        <td style="text-align:right">${badgeNum(row['Critical'], 'orange')}</td>
+        <td style="text-align:right">${badgeNum(row['Major'],    'yellow')}</td>
+        <td style="text-align:right">${badgeNum(row['Minor'],    'green')}</td>
+      </tr>
+    `).join('');
+  }
+
+  /* Info & Pagination */
+  $('table-info').textContent =
+    `Showing ${start+1}–${Math.min(start+CONFIG.rowsPerPage, total)} of ${total} records`;
+
+  const pag = $('pagination');
+  pag.innerHTML = '';
+  const addBtn = (label, page, disabled = false) => {
+    const b = document.createElement('button');
+    b.className = `page-btn${page === state.currentPage ? ' active' : ''}`;
+    b.innerHTML = label;
+    b.disabled  = disabled;
+    b.onclick   = () => { state.currentPage = page; renderTable(); };
+    pag.appendChild(b);
+  };
+
+  addBtn('‹', Math.max(1, state.currentPage - 1), state.currentPage === 1);
+  for (let p = Math.max(1, state.currentPage-2); p <= Math.min(pages, state.currentPage+2); p++) {
+    addBtn(p, p);
+  }
+  addBtn('›', Math.min(pages, state.currentPage + 1), state.currentPage === pages);
+}
+
+function badgeNum(val, color) {
+  const n = parseFloat(val) || 0;
+  if (n === 0) return `<span style="color:var(--text-muted)">0</span>`;
+  return `<span class="badge badge-${color}">${n}</span>`;
+}
+
+function sortTable(col) {
+  if (state.sortCol === col) {
+    state.sortDir = state.sortDir === 'asc' ? 'desc' : 'asc';
+  } else {
+    state.sortCol = col;
+    state.sortDir = 'asc';
+  }
+  renderTable();
+}
+
+/* ======================================================================
+   EXPORT CSV
+   ====================================================================== */
+function exportData() {
+  if (!state.filteredData.length) {
+    showToast('No data to export', 'warning');
+    return;
+  }
+  const headers = COLUMNS.join(',');
+  const rows    = state.filteredData.map(r =>
+    COLUMNS.map(c => `"${(r[c] ?? '').toString().replace(/"/g, '""')}"`).join(',')
+  );
+  const csv  = [headers, ...rows].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const url  = URL.createObjectURL(blob);
+  const a    = Object.assign(document.createElement('a'), {
+    href:     url,
+    download: `QA_Dashboard_Export_${new Date().toISOString().split('T')[0]}.csv`
+  });
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('CSV exported successfully!', 'success');
+}
+
+/* ======================================================================
+   NAVIGATION
+   ====================================================================== */
+const SECTIONS = {
+  overview: { title: 'Overview',       subtitle: 'All metrics at a glance' },
+  bugs:     { title: 'Bug Analysis',   subtitle: 'Severity & trend breakdown' },
+  tc:       { title: 'Test Cases',     subtitle: 'Creation & execution metrics' },
+  levels:   { title: 'Levels Progress',subtitle: 'Assignment vs completion' },
+  table:    { title: 'Raw Data',       subtitle: 'Full data table with search & sort' }
+};
+
+function showSection(name) {
+  Object.keys(SECTIONS).forEach(s => {
+    const el  = $('section-' + s);
+    const nav = $('nav-'     + s);
+    if (el)  el.classList.toggle('hidden', s !== name);
+    if (nav) nav.classList.toggle('active', s === name);
+  });
+  $('section-title').textContent    = SECTIONS[name]?.title    || name;
+  $('section-subtitle').textContent = SECTIONS[name]?.subtitle || '';
+}
+
+/* ======================================================================
+   DRILL-DOWN PANEL
+   ====================================================================== */
+function openDrilldown(type) {
+  const panel = $('drilldown-panel');
+  const body  = $('drilldown-body');
+  panel.classList.add('open');
+
+  const d = state.filteredData;
+  const templates = {
+    bugTrend: {
+      title:    'Bug Trend – Detailed Breakdown',
+      subtitle: 'Aggregated by severity per date',
+      html: buildDrillTable(
+        ['Date','Blocker','Critical','Major','Minor','Hot Fix Bugs','Total Bugs'],
+        Object.entries(
+          d.reduce((acc, r) => {
+            const dt = r['Date'];
+            if (!acc[dt]) acc[dt] = {Date:dt,Blocker:0,Critical:0,Major:0,Minor:0,'Hot Fix Bugs':0,'Total Bugs':0};
+            ['Blocker','Critical','Major','Minor','Hot Fix Bugs','Total Bugs']
+              .forEach(k => acc[dt][k] += parseFloat(r[k])||0);
+            return acc;
+          }, {})
+        ).sort(([a],[b])=>a.localeCompare(b)).map(([,v])=>v)
+      )
+    },
+    bugPie: {
+      title:    'Bug Severity – Summary',
+      subtitle: 'Total count by severity level',
+      html: `
+        <div style="display:grid;gap:12px">
+          ${[
+            ['Blocker',  sum(d,'Blocker'),  'red'],
+            ['Critical', sum(d,'Critical'), 'orange'],
+            ['Major',    sum(d,'Major'),    'yellow'],
+            ['Minor',    sum(d,'Minor'),    'green'],
+            ['Hot Fix',  sum(d,'Hot Fix Bugs'), 'purple']
+          ].map(([l,v,c]) => `
+            <div style="display:flex;align-items:center;justify-content:space-between;
+                        padding:12px 16px;border-radius:8px;background:var(--bg);border:1px solid var(--border)">
+              <span class="badge badge-${c}">${l}</span>
+              <strong style="font-size:20px">${fmt(v)}</strong>
+            </div>
+          `).join('')}
+        </div>`
+    },
+    tcTrend: {
+      title:    'Test Cases – Daily Detail',
+      subtitle: 'Created vs Executed per date',
+      html: buildDrillTable(
+        ['Date','TC Created','TC Executed'],
+        Object.entries(
+          d.reduce((acc, r) => {
+            const dt = r['Date'];
+            if (!acc[dt]) acc[dt] = {Date:dt,'TC Created':0,'TC Executed':0};
+            acc[dt]['TC Created']  += parseFloat(r['TC Created'])||0;
+            acc[dt]['TC Executed'] += parseFloat(r['TC Executed'])||0;
+            return acc;
+          }, {})
+        ).sort(([a],[b])=>a.localeCompare(b)).map(([,v])=>v)
+      )
+    },
+    taskPie: {
+      title:    'Task Type – Bug Distribution',
+      subtitle: 'Total bugs per task category',
+      html: buildDrillTable(
+        ['Task Type','Total Bugs','TC Created','TC Executed'],
+        Object.values(groupBy(d,'Task Type'))
+      )
+    }
+  };
+
+  const t = templates[type] || { title:'Details', subtitle:'', html:'<p>No data.</p>' };
+  $('drilldown-title').textContent    = t.title;
+  $('drilldown-subtitle').textContent = t.subtitle;
+  body.innerHTML = t.html;
+}
+
+function buildDrillTable(cols, rows) {
+  return `
+    <table style="width:100%;border-collapse:collapse;font-size:13px">
+      <thead>
+        <tr>${cols.map(c=>`<th style="padding:8px 10px;text-align:left;background:var(--bg);
+            border-bottom:1px solid var(--border);font-size:11px;text-transform:uppercase;
+            letter-spacing:.5px;color:var(--text-muted)">${c}</th>`).join('')}</tr>
+      </thead>
+      <tbody>${
+        rows.map(r => `<tr>${
+          cols.map(c => `<td style="padding:9px 10px;border-bottom:1px solid var(--border)">
+            ${typeof r[c]==='number' ? fmt(r[c]) : (r[c]||'—')}</td>`).join('')
+        }</tr>`).join('')
+      }</tbody>
+    </table>`;
+}
+
+function closeDrilldown() {
+  $('drilldown-panel').classList.remove('open');
+}
+
+/* ======================================================================
+   MODAL HELPERS
+   ====================================================================== */
+function openConnectModal()  { $('connect-modal').classList.remove('hidden'); }
+function closeConnectModal() { $('connect-modal').classList.add('hidden'); }
+
+/* Close modal on backdrop click */
+$('connect-modal').addEventListener('click', e => {
+  if (e.target === $('connect-modal')) closeConnectModal();
+});
+
+/* ======================================================================
+   SYNC STATUS & TOAST
+   ====================================================================== */
+function setSyncStatus(status, label) {
+  const dot  = $('sync-dot');
+  const lbl  = $('sync-label');
+  dot.className  = `sync-dot ${status}`;
+  lbl.textContent = label;
+}
+
+function updateSyncTime() {
+  $('sync-time').textContent = 'Updated ' + new Date().toLocaleTimeString();
+}
+
+function showToast(message, type = 'info', duration = 4000) {
+  const icons = { success:'fa-circle-check', error:'fa-circle-xmark',
+                  info:'fa-circle-info',      warning:'fa-triangle-exclamation' };
+  const toast = document.createElement('div');
+  toast.className = `toast ${type}`;
+  toast.innerHTML = `
+    <i class="fas ${icons[type]} toast-icon"></i>
+    <span>${message}</span>`;
+  $('toast-container').appendChild(toast);
+  setTimeout(() => {
+    toast.style.opacity  = '0';
+    toast.style.transform = 'translateX(100%)';
+    toast.style.transition = 'all .3s ease';
+    setTimeout(() => toast.remove(), 300);
+  }, duration);
+}
+
+/* ======================================================================
+   RESPONSIVE MOBILE MENU
+   ====================================================================== */
+function checkMobile() {
+  const toggle = $('menu-toggle');
+  toggle.style.display = window.innerWidth <= 768 ? 'flex' : 'none';
+}
+window.addEventListener('resize', checkMobile);
+checkMobile();
+
+/* ======================================================================
+   INIT — Load demo data automatically on page load
+   ====================================================================== */
+window.addEventListener('DOMContentLoaded', () => {
+  /* Auto-load demo data so charts are visible immediately */
+  setTimeout(() => {
+    state.demoMode   = true;
+    state.isConnected = true;
+    state.rawData    = generateDemoData();
+    setSyncStatus('connected', 'Demo Mode');
+    updateSyncTime();
+    loadData(state.rawData);
+    showToast('Dashboard loaded with demo data. Connect OneDrive for live data.', 'info', 6000);
+  }, 500);
+
+  /* Open modal after slight delay for first visit */
+  // Uncomment below to auto-open the connection modal:
+  // setTimeout(() => openConnectModal(), 1200);
+});
+</script>
+</body>
+</html>
